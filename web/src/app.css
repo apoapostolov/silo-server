@@ -440,7 +440,25 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   animation: var(--duration-normal) var(--ease-out) backwards sidebar-entrance;
 }
 
+/* The minimized bar thumbnail and the full player are one surface across the
+   return navigation, so the browser zooms the live picture back into place. */
+.player-thumbnail-surface,
+.player-expanded-surface {
+  view-transition-name: player-surface;
+}
+
+::view-transition-group(player-surface) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(player-surface),
+  ::view-transition-old(player-surface),
+  ::view-transition-new(player-surface) {
+    animation: none;
+  }
+
   /* The directional selectors carry their own specificity — (0,1,2) against the
      bare pseudo-elements' (0,0,1) — so they have to be suppressed by name here
      or they would keep animating for someone who asked for no motion.        */

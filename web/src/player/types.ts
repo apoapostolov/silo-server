@@ -264,7 +264,7 @@ export interface PlaybackExitState {
   destinationHref?: string;
 }
 
-export type PlayerDisplayMode = "foreground" | "detached" | "postroll";
+export type PlayerDisplayMode = "foreground" | "detached" | "postroll" | "thumbnail";
 
 export interface PlayerPictureInPictureChange {
   active: boolean;

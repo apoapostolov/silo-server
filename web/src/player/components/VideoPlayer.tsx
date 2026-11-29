@@ -16,6 +16,7 @@ import type {
 } from "../buffering-quality";
 import { skipTarget } from "../utils/skipTarget";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ParsedCue } from "../utils/parseVTT";
 import { resolveSubtitleAutoSelect } from "../utils/subtitleSort";
 import type HlsType from "hls.js";
@@ -62,6 +63,7 @@ import type { WatchTogetherRoomConnectionResult } from "../hooks/useWatchTogethe
 import { getPersistedVolume, persistVolume } from "./VolumeControl";
 import { playerV2 } from "../player-v2";
 import { usePlayerConfig } from "../context/PlayerConfigContext";
+import { useWatchThumbnailSlot } from "@/playback/watchThumbnailSlot";
 import { lowerQualityOption, qualityOptionsFromPlanV3 } from "../playback-info";
 import { preconnectToStreamOrigin } from "../stream-url";
 import { WatchTogetherPanel } from "./WatchTogetherPanel";
@@ -648,6 +650,7 @@ export function VideoPlayer({
   // from requestVideoFrameCallback (JASSUB) rebuild on it.
   const [engineTransportRevision, setEngineTransportRevision] = useState(0);
   const fullscreenRootRef = usePlayerFullscreenRoot();
+  const thumbnailSlot = useWatchThumbnailSlot()?.element ?? null;
   const isMountedRef = useRef(true);
   const hlsRef = useRef<HlsType | null>(null);
   // The plan's media requests, where its transport can see their bytes:
@@ -5703,17 +5706,19 @@ export function VideoPlayer({
     !roomSyncWaiting &&
     isPlayerReady;
 
-  return (
+  const surface = (
     <div
       ref={containerRef}
       className={
         displayMode === "postroll"
           ? `player-container fixed start-6 top-6 z-[60] aspect-video overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10 transition-opacity duration-700 lg:start-12 lg:top-1/2 lg:-translate-y-1/2 ${hasEnded ? "pointer-events-none opacity-0" : "cursor-pointer"}`
-          : isDetached
-            ? "pointer-events-none fixed start-0 top-0 z-[-1] h-px w-px overflow-hidden opacity-0"
-            : controlsVisible
-              ? "player-container hud fixed inset-0 z-50 bg-black"
-              : "player-container hud fixed inset-0 z-50 cursor-none bg-black"
+          : displayMode === "thumbnail"
+            ? "player-container player-thumbnail-surface relative h-full w-full overflow-hidden"
+            : isDetached
+              ? "pointer-events-none fixed start-0 top-0 z-[-1] h-px w-px overflow-hidden opacity-0"
+              : controlsVisible
+                ? "player-container player-expanded-surface hud fixed inset-0 z-50 bg-black"
+                : "player-container player-expanded-surface hud fixed inset-0 z-50 cursor-none bg-black"
       }
       style={
         displayMode === "postroll"
@@ -6027,7 +6032,7 @@ export function VideoPlayer({
         className={`${isDetached ? "h-full w-full" : "absolute inset-0 h-full w-full"} ${
           videoFit === "cover" ? "object-cover" : "object-contain"
         }`}
-        onClick={displayMode === "postroll" ? undefined : handleSurfaceTap}
+        onClick={displayMode === "foreground" ? handleSurfaceTap : undefined}
         playsInline
         style={!isPlayerReady ? { visibility: "hidden" } : undefined}
       />
@@ -6264,4 +6269,8 @@ export function VideoPlayer({
       )}
     </div>
   );
+
+  return displayMode === "thumbnail" && thumbnailSlot
+    ? createPortal(surface, thumbnailSlot)
+    : surface;
 }

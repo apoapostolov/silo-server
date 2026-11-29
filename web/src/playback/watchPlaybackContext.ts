@@ -24,7 +24,7 @@ export interface WatchPlaybackControllerValue {
   exitPlayback: (options?: { destinationHref?: string }) => void;
   stopPlayback: () => void;
   enterPostRoll: (requestKey: string) => void;
-  returnToWatch: () => void;
+  returnToWatch: (options?: { viewTransition?: boolean }) => void;
   syncRouteRequest: (request: WatchRouteRequest) => void;
   handleRouteExit: (requestKey: string) => void;
   setPictureInPictureActive: (requestKey: string, change: PlayerPictureInPictureChange) => void;

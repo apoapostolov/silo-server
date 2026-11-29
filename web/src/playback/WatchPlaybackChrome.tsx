@@ -22,7 +22,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, Tv, X } from "lucide-react";
+import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { useLocation } from "react-router";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
@@ -73,6 +73,7 @@ import { storage } from "@/utils/storage";
 import { PlaybackFullscreenRoot } from "./PlaybackFullscreenRoot";
 import { WatchPlaybackControllerContext } from "./watchPlaybackContext";
 import type { WatchPlaybackControllerValue } from "./watchPlaybackContext";
+import { WatchThumbnailSlotContext } from "./watchThumbnailSlot";
 import type { WatchPlaybackTransportControls } from "./watchPlaybackReducer";
 import { createEmptyPlaybackState, watchPlaybackReducer } from "./watchPlaybackReducer";
 import {
@@ -318,6 +319,11 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
   const navigate = useViewTransitionNavigate();
   const [state, dispatch] = useReducer(watchPlaybackReducer, undefined, createEmptyPlaybackState);
   const [snapshotStore] = useState(createWatchPlaybackSnapshotStore);
+  const [thumbnailSlot, setThumbnailSlot] = useState<HTMLElement | null>(null);
+  const thumbnailSlotValue = useMemo(
+    () => ({ element: thumbnailSlot, setElement: setThumbnailSlot }),
+    [thumbnailSlot],
+  );
   const stateRef = useRef(state);
   const suppressNextPictureInPictureExitRef = useRef<string | null>(null);
   const { profile } = useCurrentProfile();
@@ -478,26 +484,30 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "ENTER_POSTROLL", requestKey });
   }, []);
 
-  const returnToWatch = useCallback(() => {
-    const current = stateRef.current;
-    const request = current.request;
-    if (!request) return;
+  const returnToWatch = useCallback(
+    (options?: { viewTransition?: boolean }) => {
+      const current = stateRef.current;
+      const request = current.request;
+      if (!request) return;
 
-    if (
-      current.pictureInPictureActive &&
-      typeof document !== "undefined" &&
-      document.pictureInPictureElement
-    ) {
-      dispatch({ type: "REQUEST_RETURN_TO_WATCH", requestKey: request.requestKey });
-      document.exitPictureInPicture().catch(() => {});
-      return;
-    }
+      if (
+        current.pictureInPictureActive &&
+        typeof document !== "undefined" &&
+        document.pictureInPictureElement
+      ) {
+        dispatch({ type: "REQUEST_RETURN_TO_WATCH", requestKey: request.requestKey });
+        document.exitPictureInPicture().catch(() => {});
+        return;
+      }
 
-    navigate(buildWatchHref(request), {
-      replace: true,
-      state: buildWatchLocationState(request),
-    });
-  }, [navigate]);
+      navigate(buildWatchHref(request), {
+        replace: true,
+        state: buildWatchLocationState(request),
+        viewTransition: options?.viewTransition ?? true,
+      });
+    },
+    [navigate],
+  );
 
   const setPictureInPictureActive = useCallback(
     (requestKey: string, change: PlayerPictureInPictureChange) => {
@@ -586,11 +596,13 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <WatchPlaybackSnapshotStoreContext.Provider value={snapshotStore}>
-      <WatchPlaybackControllerContext.Provider value={value}>
-        {children}
-      </WatchPlaybackControllerContext.Provider>
-    </WatchPlaybackSnapshotStoreContext.Provider>
+    <WatchThumbnailSlotContext.Provider value={thumbnailSlotValue}>
+      <WatchPlaybackSnapshotStoreContext.Provider value={snapshotStore}>
+        <WatchPlaybackControllerContext.Provider value={value}>
+          {children}
+        </WatchPlaybackControllerContext.Provider>
+      </WatchPlaybackSnapshotStoreContext.Provider>
+    </WatchThumbnailSlotContext.Provider>
   );
 }
 
@@ -1299,7 +1311,13 @@ function WatchPlaybackHostContent() {
   const showMarkerSource = resolvedBool(SETTING_KEYS.PLAYBACK_SHOW_MARKER_SOURCE, false);
 
   const playerDisplayMode =
-    state.mode === "foreground" ? "foreground" : isPostRoll ? "postroll" : "detached";
+    state.mode === "foreground"
+      ? "foreground"
+      : isPostRoll
+        ? "postroll"
+        : state.mode === "background-bar"
+          ? "thumbnail"
+          : "detached";
 
   return (
     <PlayerConfigProvider config={playerConfig}>
@@ -1378,6 +1396,17 @@ export function WatchPlaybackBar() {
   const request = state.request;
   const snapshot = useWatchPlaybackSnapshot(isBackgroundBarVisible ? request : null);
   const transport = state.transport;
+  const thumbnailSlot = useContext(WatchThumbnailSlotContext);
+  const expandFromThumbnail = useCallback(() => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      returnToWatch({ viewTransition: false });
+      return;
+    }
+    returnToWatch();
+  }, [returnToWatch]);
   const { user } = useAuth();
   const seekPreferences = useSeekPreferences("video", { enabled: user !== null });
   const { data: item } = useWatchDetail(request?.contentId, request?.fileId, request?.libraryId);
@@ -1400,9 +1429,17 @@ export function WatchPlaybackBar() {
   return (
     <div
       ref={barRef}
-      className="follows-sidebar-collapse pointer-events-none fixed start-[calc(var(--app-sidebar-offset,0px)+0.75rem)] end-3 bottom-3 z-40 flex justify-center [--sidebar-follow-shift:98px]"
+      className="follows-sidebar-collapse pointer-events-none fixed start-[calc(var(--app-sidebar-offset,0px)+0.75rem)] end-3 bottom-3 z-40 flex items-stretch justify-center gap-3 [--sidebar-follow-shift:98px]"
     >
-      <div className="glass-dark border-border/70 pointer-events-auto w-full max-w-4xl rounded-2xl border px-4 py-3 shadow-[0_24px_80px_-32px_rgba(0,0,0,0.7)] backdrop-blur-xl">
+      <button
+        ref={thumbnailSlot?.setElement}
+        type="button"
+        className="focus-visible:outline-primary pointer-events-auto w-12 shrink-0 cursor-pointer self-stretch overflow-hidden rounded-lg bg-black ring-1 ring-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-24"
+        onClick={expandFromThumbnail}
+        title={t("web.player.bar.returnTitle")}
+        aria-label={t("web.player.bar.returnTitle")}
+      />
+      <div className="glass-dark border-border/70 pointer-events-auto w-full max-w-4xl min-w-0 rounded-2xl border px-4 py-3 shadow-[0_24px_80px_-32px_rgba(0,0,0,0.7)] backdrop-blur-xl">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -1504,15 +1541,6 @@ export function WatchPlaybackBar() {
               })}
             >
               <SkipForward className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="glass"
-              className="h-10 rounded-full px-4"
-              onClick={returnToWatch}
-              title={t("web.player.bar.returnTitle")}
-            >
-              <Tv className="me-2 h-4 w-4" />
-              {t("web.player.bar.watch")}
             </Button>
             <Button
               variant="glass"
