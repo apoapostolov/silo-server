@@ -369,6 +369,7 @@ export interface WatchPageProps {
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   onReturnFromPostRoll?: () => void;
   onReturnFromInPagePip?: () => void;
+  onInPagePipPlayPause?: () => void | Promise<void>;
 }
 
 /** A quality option shown in the player settings menu. */

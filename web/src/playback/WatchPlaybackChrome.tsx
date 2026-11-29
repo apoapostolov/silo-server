@@ -22,7 +22,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, X } from "lucide-react";
+import { PictureInPicture2, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { useLocation } from "react-router";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
@@ -58,6 +58,7 @@ import { lastBufferingMode, rememberBufferingMode } from "@/player/buffering-mod
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { PlayerConfigProvider, type PlayerConfig } from "@/player/context/PlayerConfigContext";
+import { InPagePipPlayingContext } from "@/player/context/InPagePipPlayingContext";
 import type { BufferingMode } from "@/player/buffering-quality";
 import type {
   EpisodeRef,
@@ -599,6 +600,21 @@ export function WatchPlaybackHost() {
     <PlaybackFullscreenRoot>
       <WatchPlaybackHostContent />
     </PlaybackFullscreenRoot>
+  );
+}
+
+function InPagePipPlayingProvider({
+  request,
+  children,
+}: {
+  request: WatchRouteRequest | null;
+  children: ReactNode;
+}) {
+  const snapshot = useWatchPlaybackSnapshot(request);
+  return (
+    <InPagePipPlayingContext.Provider value={snapshot?.playing ?? false}>
+      {children}
+    </InPagePipPlayingContext.Provider>
   );
 }
 
@@ -1323,30 +1339,33 @@ function WatchPlaybackHostContent() {
     <PlayerConfigProvider config={playerConfig}>
       {(isForeground || isPostRoll) && <WatchPlaybackTitle title={activeItem.title} />}
       <Suspense fallback={isForeground || isPostRoll ? <PlaybackPreparingScreen /> : null}>
-        <WatchPage
-          {...watchPageProps}
-          maxBitrateKbps={maxBitrateKbps ?? null}
-          networkTier={networkTier}
-          introSkipMode={introSkipMode}
-          showMarkerConfidence={showMarkerConfidence}
-          showMarkerSource={showMarkerSource}
-          bufferingMode={bufferingMode}
-          autoSkipRecap={autoSkipRecap}
-          canEditMarkers={canEditMarkers}
-          playbackRequestKey={requestKeyValue}
-          onNavigateEpisode={handleNavigateEpisode}
-          onEnded={handleEnded}
-          onExit={handleExit}
-          onMinimize={handleMinimize}
-          displayMode={playerDisplayMode}
-          autoEnterPictureInPicture={state.autoEnterPictureInPicture}
-          onPictureInPictureChange={handlePictureInPictureChange}
-          onPlaybackStateChange={handlePlaybackStateChange}
-          onPlaybackTransportReady={handlePlaybackTransportReady}
-          seekIntervals={{ back: seekPreferences.skipBack, forward: seekPreferences.skipForward }}
-          onReturnFromPostRoll={isPostRoll ? handleReturnFromPostRoll : undefined}
-          onReturnFromInPagePip={expandFromInPagePip}
-        />
+        <InPagePipPlayingProvider request={playerDisplayMode === "in-page-pip" ? request : null}>
+          <WatchPage
+            {...watchPageProps}
+            maxBitrateKbps={maxBitrateKbps ?? null}
+            networkTier={networkTier}
+            introSkipMode={introSkipMode}
+            showMarkerConfidence={showMarkerConfidence}
+            showMarkerSource={showMarkerSource}
+            bufferingMode={bufferingMode}
+            autoSkipRecap={autoSkipRecap}
+            canEditMarkers={canEditMarkers}
+            playbackRequestKey={requestKeyValue}
+            onNavigateEpisode={handleNavigateEpisode}
+            onEnded={handleEnded}
+            onExit={handleExit}
+            onMinimize={handleMinimize}
+            displayMode={playerDisplayMode}
+            autoEnterPictureInPicture={state.autoEnterPictureInPicture}
+            onPictureInPictureChange={handlePictureInPictureChange}
+            onPlaybackStateChange={handlePlaybackStateChange}
+            onPlaybackTransportReady={handlePlaybackTransportReady}
+            seekIntervals={{ back: seekPreferences.skipBack, forward: seekPreferences.skipForward }}
+            onReturnFromPostRoll={isPostRoll ? handleReturnFromPostRoll : undefined}
+            onReturnFromInPagePip={expandFromInPagePip}
+            onInPagePipPlayPause={state.transport?.playPause}
+          />
+        </InPagePipPlayingProvider>
       </Suspense>
       {isPostRoll && (
         <LocalErrorBoundary onError={handlePostRollUnavailable}>
@@ -1502,18 +1521,6 @@ export function WatchPlaybackBar() {
               aria-label={t("web.player.bar.skipBackTitle", { count: seekPreferences.skipBack })}
             >
               <SkipBack className="h-4 w-4" />
-            </Button>
-            <Button
-              className="h-10 rounded-full px-4"
-              onClick={() => transport?.playPause()}
-              disabled={!transport}
-            >
-              {snapshot?.playing ? (
-                <Pause className="me-2 h-4 w-4" />
-              ) : (
-                <Play className="me-2 h-4 w-4 fill-current" />
-              )}
-              {snapshot?.playing ? t("web.player.bar.pause") : t("web.player.bar.play")}
             </Button>
             <Button
               variant="glass"

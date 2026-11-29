@@ -22,6 +22,7 @@ import type HlsType from "hls.js";
 import { PlayerControls } from "./PlayerControls";
 import { PlayerLoadingCover } from "./PlayerLoadingCover";
 import { InPagePipPanel } from "./InPagePipPanel";
+import { useInPagePipPlaying } from "../context/InPagePipPlayingContext";
 import { PlaybackInfoOverlay } from "./PlaybackInfoOverlay";
 import { PlaybackNoticeOverlay, PlaybackNoticeStack } from "./PlaybackNoticeOverlay";
 import { IntroSkipButton } from "./IntroSkipButton";
@@ -388,6 +389,7 @@ interface VideoPlayerProps {
   onFirstFrame?: () => void;
   onReturnFromPostRoll?: () => void;
   onReturnFromInPagePip?: () => void;
+  onInPagePipPlayPause?: () => void | Promise<void>;
   onRealtimeEvent?: (event: PlaybackRealtimeEventEnvelope) => void;
   onRealtimeConnectionStateChange?: (state: "disconnected" | "connecting" | "connected") => void;
   watchTogetherRoomId?: string | null;
@@ -617,6 +619,7 @@ export function VideoPlayer({
   onFirstFrame,
   onReturnFromPostRoll,
   onReturnFromInPagePip,
+  onInPagePipPlayPause,
   onRealtimeEvent,
   onRealtimeConnectionStateChange,
   watchTogetherRoomId,
@@ -630,6 +633,7 @@ export function VideoPlayer({
   tRef.current = t;
   const playerConfig = usePlayerConfig();
   const isDetached = displayMode !== "foreground";
+  const pipPlaying = useInPagePipPlaying();
   const isDetachedRef = useRef(isDetached);
   isDetachedRef.current = isDetached;
 
@@ -6276,7 +6280,10 @@ export function VideoPlayer({
 
   return isInPagePip ? (
     <InPagePipPanel
-      ariaLabel={t("web.player.bar.returnTitle")}
+      ariaLabel={t(pipPlaying ? "web.player.bar.pause" : "web.player.bar.play")}
+      onPlayPause={() => {
+        void onInPagePipPlayPause?.();
+      }}
       onExpand={() => onReturnFromInPagePip?.()}
     >
       {playerSurface}

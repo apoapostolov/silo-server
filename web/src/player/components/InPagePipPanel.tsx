@@ -1,8 +1,10 @@
 import {
+  useEffect,
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -10,6 +12,9 @@ import {
 export type InPagePipCorner = "tl" | "tr" | "bl" | "br";
 
 const DRAG_THRESHOLD_PX = 6;
+// A single click waits just long enough to tell it from the first click of a
+// double click, which expands instead of toggling playback.
+const SINGLE_CLICK_DELAY_MS = 220;
 
 /** The pointer's release position picks the corner the panel snaps to. */
 function nearestCorner(x: number, y: number): InPagePipCorner {
@@ -36,6 +41,7 @@ function cornerInset(corner: InPagePipCorner): CSSProperties {
 
 interface InPagePipPanelProps {
   ariaLabel: string;
+  onPlayPause: () => void;
   onExpand: () => void;
   children: ReactNode;
 }
@@ -45,10 +51,29 @@ interface InPagePipPanelProps {
  * children are the same video tree the foreground player renders. Dragging
  * only chooses the next corner; the picture never leaves the document.
  */
-export function InPagePipPanel({ ariaLabel, onExpand, children }: InPagePipPanelProps) {
+export function InPagePipPanel({
+  ariaLabel,
+  onPlayPause,
+  onExpand,
+  children,
+}: InPagePipPanelProps) {
   const [corner, setCorner] = useState<InPagePipCorner>("br");
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const suppressClickRef = useRef(false);
+  const clickTimerRef = useRef<number | null>(null);
+
+  const cancelPendingClick = () => {
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+  };
+  useEffect(
+    () => () => {
+      if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
+    },
+    [],
+  );
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -64,16 +89,27 @@ export function InPagePipPanel({ ariaLabel, onExpand, children }: InPagePipPanel
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_THRESHOLD_PX) {
       return;
     }
-    // A drag ends in a click too; that click must not also expand the player.
+    // A drag ends in a click too; that click must not also toggle playback.
+    cancelPendingClick();
     suppressClickRef.current = true;
     setCorner(nearestCorner(event.clientX, event.clientY));
   };
 
-  const handleClick = () => {
+  const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if (suppressClickRef.current) {
       suppressClickRef.current = false;
       return;
     }
+    if (event.detail > 1) return;
+    cancelPendingClick();
+    clickTimerRef.current = window.setTimeout(() => {
+      clickTimerRef.current = null;
+      onPlayPause();
+    }, SINGLE_CLICK_DELAY_MS);
+  };
+
+  const handleDoubleClick = () => {
+    cancelPendingClick();
     onExpand();
   };
 
@@ -96,9 +132,13 @@ export function InPagePipPanel({ ariaLabel, onExpand, children }: InPagePipPanel
         setCorner((current) => `b${current[1]}` as InPagePipCorner);
         break;
       case "Enter":
+        event.preventDefault();
+        if (event.shiftKey) onExpand();
+        else onPlayPause();
+        break;
       case " ":
         event.preventDefault();
-        onExpand();
+        onPlayPause();
         break;
       case "Escape":
         event.preventDefault();
@@ -122,6 +162,7 @@ export function InPagePipPanel({ ariaLabel, onExpand, children }: InPagePipPanel
         dragStartRef.current = null;
       }}
       onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
       onKeyDown={handleKeyDown}
     >
       {children}
