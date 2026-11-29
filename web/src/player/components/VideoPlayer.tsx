@@ -21,6 +21,7 @@ import { resolveSubtitleAutoSelect } from "../utils/subtitleSort";
 import type HlsType from "hls.js";
 import { PlayerControls } from "./PlayerControls";
 import { PlayerLoadingCover } from "./PlayerLoadingCover";
+import { InPagePipPanel } from "./InPagePipPanel";
 import { PlaybackInfoOverlay } from "./PlaybackInfoOverlay";
 import { PlaybackNoticeOverlay, PlaybackNoticeStack } from "./PlaybackNoticeOverlay";
 import { IntroSkipButton } from "./IntroSkipButton";
@@ -386,6 +387,7 @@ interface VideoPlayerProps {
   /** Called each time a newly loaded transport shows its first frame. */
   onFirstFrame?: () => void;
   onReturnFromPostRoll?: () => void;
+  onReturnFromInPagePip?: () => void;
   onRealtimeEvent?: (event: PlaybackRealtimeEventEnvelope) => void;
   onRealtimeConnectionStateChange?: (state: "disconnected" | "connecting" | "connected") => void;
   watchTogetherRoomId?: string | null;
@@ -614,6 +616,7 @@ export function VideoPlayer({
   onPlaybackTransportReady,
   onFirstFrame,
   onReturnFromPostRoll,
+  onReturnFromInPagePip,
   onRealtimeEvent,
   onRealtimeConnectionStateChange,
   watchTogetherRoomId,
@@ -2711,7 +2714,10 @@ export function VideoPlayer({
   }, [onPictureInPictureChange]);
 
   useEffect(() => {
-    if (!autoEnterPictureInPicture || displayMode !== "detached") {
+    if (
+      !autoEnterPictureInPicture ||
+      (displayMode !== "detached" && displayMode !== "in-page-pip")
+    ) {
       return;
     }
 
@@ -5697,23 +5703,26 @@ export function VideoPlayer({
   // -- Render --
 
   const isPostrollVisible = displayMode === "postroll" && !hasEnded;
+  const isInPagePip = displayMode === "in-page-pip";
   const bufferingShown =
     !isDetached &&
     ((stalled && !awaitingFirstFrame) || transportReloading) &&
     !roomSyncWaiting &&
     isPlayerReady;
 
-  return (
+  const playerSurface = (
     <div
       ref={containerRef}
       className={
         displayMode === "postroll"
           ? `player-container fixed start-6 top-6 z-[60] aspect-video overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10 transition-opacity duration-700 lg:start-12 lg:top-1/2 lg:-translate-y-1/2 ${hasEnded ? "pointer-events-none opacity-0" : "cursor-pointer"}`
-          : isDetached
-            ? "pointer-events-none fixed start-0 top-0 z-[-1] h-px w-px overflow-hidden opacity-0"
-            : controlsVisible
-              ? "player-container hud fixed inset-0 z-50 bg-black"
-              : "player-container hud fixed inset-0 z-50 cursor-none bg-black"
+          : isInPagePip
+            ? "player-container h-full w-full"
+            : isDetached
+              ? "pointer-events-none fixed start-0 top-0 z-[-1] h-px w-px overflow-hidden opacity-0"
+              : controlsVisible
+                ? "player-container hud fixed inset-0 z-50 bg-black"
+                : "player-container hud fixed inset-0 z-50 cursor-none bg-black"
       }
       style={
         displayMode === "postroll"
@@ -6027,7 +6036,7 @@ export function VideoPlayer({
         className={`${isDetached ? "h-full w-full" : "absolute inset-0 h-full w-full"} ${
           videoFit === "cover" ? "object-cover" : "object-contain"
         }`}
-        onClick={displayMode === "postroll" ? undefined : handleSurfaceTap}
+        onClick={isPostrollVisible || isInPagePip ? undefined : handleSurfaceTap}
         playsInline
         style={!isPlayerReady ? { visibility: "hidden" } : undefined}
       />
@@ -6263,5 +6272,16 @@ export function VideoPlayer({
         />
       )}
     </div>
+  );
+
+  return isInPagePip ? (
+    <InPagePipPanel
+      ariaLabel={t("web.player.bar.returnTitle")}
+      onExpand={() => onReturnFromInPagePip?.()}
+    >
+      {playerSurface}
+    </InPagePipPanel>
+  ) : (
+    playerSurface
   );
 }

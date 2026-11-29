@@ -264,7 +264,7 @@ export interface PlaybackExitState {
   destinationHref?: string;
 }
 
-export type PlayerDisplayMode = "foreground" | "detached" | "postroll";
+export type PlayerDisplayMode = "foreground" | "detached" | "postroll" | "in-page-pip";
 
 export interface PlayerPictureInPictureChange {
   active: boolean;
@@ -368,6 +368,7 @@ export interface WatchPageProps {
   onPlaybackStateChange?: (state: PlayerPlaybackStateChange) => void;
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   onReturnFromPostRoll?: () => void;
+  onReturnFromInPagePip?: () => void;
 }
 
 /** A quality option shown in the player settings menu. */

@@ -955,3 +955,29 @@
     left: max(0.75rem, env(safe-area-inset-left));
   }
 }
+
+/* One mounted player moves between the corner panel and the full screen.
+   Naming the surface lets the same video zoom between those two boxes when
+   the host wraps the return navigation in a view transition. */
+.player-container {
+  view-transition-name: player-surface;
+}
+
+::view-transition-group(player-surface) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+::view-transition-old(player-surface),
+::view-transition-new(player-surface) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(player-surface),
+  ::view-transition-old(player-surface),
+  ::view-transition-new(player-surface) {
+    animation: none;
+  }
+}

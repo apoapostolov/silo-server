@@ -208,6 +208,7 @@ function WatchPagePlayer({
   onPlaybackTransportReady,
   seekIntervals,
   onReturnFromPostRoll,
+  onReturnFromInPagePip,
   watchTogetherRoomId,
   watchTogetherRoomToken,
 }: WatchPageProps) {
@@ -792,6 +793,7 @@ function WatchPagePlayer({
       onAudioSelect={handleSwitchAudio}
       onSubtitleChanged={saveSubtitleChoice}
       onReturnFromPostRoll={onReturnFromPostRoll}
+      onReturnFromInPagePip={onReturnFromInPagePip}
       watchTogetherRoomId={watchTogetherRoomId}
       watchTogetherConnection={watchTogetherConnection}
     />

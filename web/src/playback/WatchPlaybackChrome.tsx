@@ -22,7 +22,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, Tv, X } from "lucide-react";
+import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { useLocation } from "react-router";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
@@ -944,6 +944,18 @@ function WatchPlaybackHostContent() {
     [activeRequest, controller, navigate],
   );
 
+  // The panel and the full player are two boxes for one mounted player. The
+  // router's view transition zooms the named surface between them; browsers
+  // without the API and viewers who asked for no motion navigate normally.
+  const expandFromInPagePip = useCallback(() => {
+    if (!activeRequest) return;
+    navigate(buildWatchHref(activeRequest), {
+      replace: true,
+      state: buildWatchLocationState(activeRequest),
+      viewTransition: true,
+    });
+  }, [activeRequest, navigate]);
+
   // -- Shuffle: the server picks what plays next --
   const shuffleId = activeRequest?.shuffleId;
 
@@ -1299,7 +1311,13 @@ function WatchPlaybackHostContent() {
   const showMarkerSource = resolvedBool(SETTING_KEYS.PLAYBACK_SHOW_MARKER_SOURCE, false);
 
   const playerDisplayMode =
-    state.mode === "foreground" ? "foreground" : isPostRoll ? "postroll" : "detached";
+    state.mode === "foreground"
+      ? "foreground"
+      : isPostRoll
+        ? "postroll"
+        : state.mode === "background-bar"
+          ? "in-page-pip"
+          : "detached";
 
   return (
     <PlayerConfigProvider config={playerConfig}>
@@ -1327,6 +1345,7 @@ function WatchPlaybackHostContent() {
           onPlaybackTransportReady={handlePlaybackTransportReady}
           seekIntervals={{ back: seekPreferences.skipBack, forward: seekPreferences.skipForward }}
           onReturnFromPostRoll={isPostRoll ? handleReturnFromPostRoll : undefined}
+          onReturnFromInPagePip={expandFromInPagePip}
         />
       </Suspense>
       {isPostRoll && (
@@ -1374,7 +1393,7 @@ export function WatchPlaybackBar() {
     throw new Error("Watch playback bar is unavailable outside WatchPlaybackProvider");
   }
 
-  const { state, isBackgroundBarVisible, returnToWatch, stopPlayback } = controller;
+  const { state, isBackgroundBarVisible, stopPlayback } = controller;
   const request = state.request;
   const snapshot = useWatchPlaybackSnapshot(isBackgroundBarVisible ? request : null);
   const transport = state.transport;
@@ -1402,7 +1421,11 @@ export function WatchPlaybackBar() {
       ref={barRef}
       className="follows-sidebar-collapse pointer-events-none fixed start-[calc(var(--app-sidebar-offset,0px)+0.75rem)] end-3 bottom-3 z-40 flex justify-center [--sidebar-follow-shift:98px]"
     >
-      <div className="glass-dark border-border/70 pointer-events-auto w-full max-w-4xl rounded-2xl border px-4 py-3 shadow-[0_24px_80px_-32px_rgba(0,0,0,0.7)] backdrop-blur-xl">
+      <div
+        tabIndex={-1}
+        data-watch-playback-bar=""
+        className="glass-dark border-border/70 pointer-events-auto w-full max-w-4xl rounded-2xl border px-4 py-3 shadow-[0_24px_80px_-32px_rgba(0,0,0,0.7)] backdrop-blur-xl outline-none"
+      >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -1504,15 +1527,6 @@ export function WatchPlaybackBar() {
               })}
             >
               <SkipForward className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="glass"
-              className="h-10 rounded-full px-4"
-              onClick={returnToWatch}
-              title={t("web.player.bar.returnTitle")}
-            >
-              <Tv className="me-2 h-4 w-4" />
-              {t("web.player.bar.watch")}
             </Button>
             <Button
               variant="glass"
