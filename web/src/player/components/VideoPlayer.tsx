@@ -6029,7 +6029,7 @@ export function VideoPlayer({
 
       <video
         ref={videoRef}
-        className={`${isDetached ? "h-full w-full" : "absolute inset-0 h-full w-full"} ${
+        className={`${isDetached && displayMode !== "thumbnail" ? "h-full w-full" : "absolute inset-0 h-full w-full"} ${
           videoFit === "cover" ? "object-cover" : "object-contain"
         }`}
         onClick={displayMode === "foreground" ? handleSurfaceTap : undefined}

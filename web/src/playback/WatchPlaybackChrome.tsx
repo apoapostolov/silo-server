@@ -18,11 +18,13 @@ import {
   useReducer,
   useRef,
   useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, X } from "lucide-react";
+import { PictureInPicture2, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { useLocation } from "react-router";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
@@ -1407,10 +1409,51 @@ export function WatchPlaybackBar() {
     }
     returnToWatch();
   }, [returnToWatch]);
+  const thumbnailClickTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (thumbnailClickTimerRef.current !== null) {
+        window.clearTimeout(thumbnailClickTimerRef.current);
+      }
+    },
+    [],
+  );
+  const handleThumbnailClick = useCallback(
+    (event: ReactMouseEvent<HTMLButtonElement>) => {
+      // A double click expands; the first click's play/pause is held until
+      // the browser reports whether a second one followed.
+      if (event.detail >= 2) {
+        if (thumbnailClickTimerRef.current !== null) {
+          window.clearTimeout(thumbnailClickTimerRef.current);
+          thumbnailClickTimerRef.current = null;
+        }
+        // `dblclick` performs the expansion; this only cancels the pending
+        // single-click play/pause.
+        return;
+      }
+      if (thumbnailClickTimerRef.current !== null) return;
+      thumbnailClickTimerRef.current = window.setTimeout(() => {
+        thumbnailClickTimerRef.current = null;
+        transport?.playPause();
+      }, 250);
+    },
+    [transport],
+  );
   const { user } = useAuth();
   const seekPreferences = useSeekPreferences("video", { enabled: user !== null });
   const { data: item } = useWatchDetail(request?.contentId, request?.fileId, request?.libraryId);
   const [scrubValue, setScrubValue] = useState<number | null>(null);
+  const barCardRef = useRef<HTMLDivElement>(null);
+  const [thumbnailWidth, setThumbnailWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const card = barCardRef.current;
+    if (!card) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setThumbnailWidth(entry.contentRect.height * (16 / 9));
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [isBackgroundBarVisible]);
 
   if (!isBackgroundBarVisible || !request) {
     return null;
@@ -1434,12 +1477,27 @@ export function WatchPlaybackBar() {
       <button
         ref={thumbnailSlot?.setElement}
         type="button"
-        className="focus-visible:outline-primary pointer-events-auto w-12 shrink-0 cursor-pointer self-stretch overflow-hidden rounded-lg bg-black ring-1 ring-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-24"
-        onClick={expandFromThumbnail}
-        title={t("web.player.bar.returnTitle")}
-        aria-label={t("web.player.bar.returnTitle")}
+        style={
+          thumbnailWidth === null
+            ? undefined
+            : ({ "--thumb-width": `${thumbnailWidth}px` } as CSSProperties)
+        }
+        className="focus-visible:outline-primary pointer-events-auto h-[27px] w-12 shrink-0 cursor-pointer self-center overflow-hidden rounded-lg bg-black ring-1 ring-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 sm:h-auto sm:w-[var(--thumb-width)] sm:self-stretch"
+        onClick={handleThumbnailClick}
+        onDoubleClick={expandFromThumbnail}
+        onKeyDown={(event) => {
+          if (event.shiftKey && event.key === "Enter") {
+            event.preventDefault();
+            expandFromThumbnail();
+          }
+        }}
+        title={snapshot?.playing ? t("web.player.bar.pause") : t("web.player.bar.play")}
+        aria-label={snapshot?.playing ? t("web.player.bar.pause") : t("web.player.bar.play")}
       />
-      <div className="glass-dark border-border/70 pointer-events-auto w-full max-w-4xl min-w-0 rounded-2xl border px-4 py-3 shadow-[0_24px_80px_-32px_rgba(0,0,0,0.7)] backdrop-blur-xl">
+      <div
+        ref={barCardRef}
+        className="glass-dark border-border/70 pointer-events-auto w-full max-w-4xl min-w-0 rounded-2xl border px-4 py-3 shadow-[0_24px_80px_-32px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+      >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -1516,18 +1574,6 @@ export function WatchPlaybackBar() {
               aria-label={t("web.player.bar.skipBackTitle", { count: seekPreferences.skipBack })}
             >
               <SkipBack className="h-4 w-4" />
-            </Button>
-            <Button
-              className="h-10 rounded-full px-4"
-              onClick={() => transport?.playPause()}
-              disabled={!transport}
-            >
-              {snapshot?.playing ? (
-                <Pause className="me-2 h-4 w-4" />
-              ) : (
-                <Play className="me-2 h-4 w-4 fill-current" />
-              )}
-              {snapshot?.playing ? t("web.player.bar.pause") : t("web.player.bar.play")}
             </Button>
             <Button
               variant="glass"
